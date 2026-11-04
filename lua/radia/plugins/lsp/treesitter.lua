@@ -41,6 +41,7 @@ return {
 					"vim",
 					"gitignore",
 					"query",
+					"cpp",
 				},
 				incremental_selection = {
 					enable = false,
