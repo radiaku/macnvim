@@ -53,6 +53,7 @@ return {
 			ensure_installed = {
 				"prettier", -- prettier formatter
 				"stylua", -- lua formatter
+				"clang-format", -- c/c++ formatter
 				"isort", -- python formatter
 				"black", -- python formatter
 				"pylint", -- python linter

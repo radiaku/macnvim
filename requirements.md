@@ -60,6 +60,8 @@ Note: Mason is enabled and can manage these servers automatically. Installing sy
   - `pipx install black`
   - `pipx install isort`
   - `pipx install pylint`
+- C/C++:
+  - `brew install clang-format`
 - Swift:
   - `brew install swiftlint`
 - Godot GDScript:

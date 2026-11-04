@@ -16,6 +16,8 @@ return {
 				lua = { "stylua" },
 				gdscript = { "gdformat" },
 				python = { "isort", "black" },
+				c = { "clang-format" },
+				cpp = { "clang-format" },
 			},
 
 			formatters = {
