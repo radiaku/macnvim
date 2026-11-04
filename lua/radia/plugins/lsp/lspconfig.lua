@@ -265,6 +265,7 @@ return {
 					},
 					cmd = {
 						"clangd",
+						"--clang-tidy=false",
 						-- Mason's universal macOS build defaults to an arm64 target, even on
 						-- Intel, which breaks x86 intrinsics and #ifdefs. Querying the system
 						-- compiler gets the real target. Apple toolchain paths only, since
