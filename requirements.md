@@ -45,6 +45,8 @@ This repo’s Neovim setup uses several external tools. The commands below prior
   - `npm i -g intelephense`
 - Python (Based Pyright):
   - `npm i -g basedpyright`
+- C/C++ (clangd):
+  - `xcode-select --install`  (Command Line Tools provide `clangd`)
 
 Note: Mason is enabled and can manage these servers automatically. Installing system-wide helps when you prefer brew/npm over Mason’s managed installs.
 
