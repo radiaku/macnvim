@@ -81,20 +81,29 @@ keymap.set("n", "<leader>fh", "<cmd>Telescope find_files theme=ivy previewer=fal
 opts = { desc = "Fuzzy find recent files" }
 keymap.set("n", "<leader>fn", "<cmd>Telescope oldfiles theme=dropdown previewer=false<cr>", opts)
 
+-- Literal search is passed as an arg instead of typing "-F " into the prompt:
+-- a prompt starting with "-" disables auto-quoting, so "-F foo bar" used to search
+-- "foo" inside a path named "bar". Now "foo bar" searches the phrase "foo bar".
+-- Need regex/flags? quote the pattern: "foo.*bar" --no-fixed-strings -t lua  (or <C-g> for a glob)
+local function grep_literal(extra)
+  return function()
+    require("telescope").extensions.live_grep_args.live_grep_args(vim.tbl_extend("force", {
+      additional_args = { "--fixed-strings" },
+    }, extra or {}))
+  end
+end
+
 opts = { desc = "Find string in cwd" }
-keymap.set("n", "<leader>fs", function ()
-  require('telescope').extensions.live_grep_args.live_grep_args({
-    default_text = '-F ',
-  })
-end, opts)
+keymap.set("n", "<leader>fs", grep_literal(), opts)
+
+opts = { desc = "Find string in cwd (incl. gitignored)" }
+keymap.set("n", "<leader>fS", grep_literal({
+  prompt_title = "Live Grep (incl. ignored)",
+  additional_args = { "--fixed-strings", "--no-ignore" },
+}), opts)
 
 opts = { desc = "Find string in config (hidden, fixed)" }
-keymap.set("n", "<leader>fx", function()
-  require("telescope").extensions.live_grep_args.live_grep_args({
-    cwd = vim.fn.stdpath("config"),
-    default_text = "-F ",
-  })
-end, opts)
+keymap.set("n", "<leader>fx", grep_literal({ cwd = vim.fn.stdpath("config") }), opts)
 
 opts = { desc = "Find buffer on buffers" }
 cmd = "<cmd>Telescope buffers show_all_buffers=true sort_lastused=true theme=dropdown<cr>"

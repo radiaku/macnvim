@@ -51,8 +51,9 @@ Leader is set to a single space: `mapleader = " "`.
 - `<leader>ff` (normal): find files (ivy, no preview).
 - `<leader>fh` (normal): find files including hidden (no_ignore).
 - `<leader>fn` (normal): recent files.
-- `<leader>fs` (normal): live grep with args; default `-F` fixed.
-- `<leader>fx` (normal): live grep (include hidden).
+- `<leader>fs` (normal): live grep, literal (fixed-string), respects `.gitignore`; `foo bar` searches the whole phrase. For flags, quote the pattern: `"foo" -t lua`, `"a.*b" --no-fixed-strings`. In the prompt, `<C-g>` quotes it and appends `--iglob ` (e.g. `*.lua`, `!*test*`).
+- `<leader>fS` (normal): same as `fs` but also searches gitignored files (still skips `.git`, `node_modules`, `venv`).
+- `<leader>fx` (normal): live grep in the nvim config dir (same rules as `fs`).
 - `<leader>fb` (normal): live grep in current buffer.
 - `<leader>fl` (normal): live grep across open buffers.
 - `<leader>fa` (normal): list buffers (dropdown).
