@@ -166,18 +166,6 @@ return {
 				})
 			end,
 
-			["kotlin_language_server"] = function()
-				lspconfig["kotlin_language_server"].setup({
-					filetypes = {
-						".kt",
-						"kt",
-						"kotlin",
-					},
-					-- capabilities = capabilities,
-					root_dir = util.root_pattern("package.json", "gradlew", ".git") or vim.fn.getcwd(),
-				})
-			end,
-
 			["vtsls"] = function()
 				lspconfig["vtsls"].setup({
 					-- capabilities = capabilities,
@@ -400,6 +388,53 @@ return {
 							-- },
 						},
 					},
+				})
+			end,
+		})
+
+		-- Kotlin: JetBrains' kotlin-lsp (Mason package `kotlin-lsp`, linked as
+		-- `intellij-server`). Replaces fwcd's kotlin-language-server, which is
+		-- unmaintained, bundles an old Kotlin compiler and breaks on Gradle's
+		-- configuration cache. This nvim-lspconfig predates a built-in
+		-- kotlin_lsp config and mason-lspconfig has no mapping for it, so it's
+		-- registered here. settings.gradle* comes first so a module's own
+		-- build.gradle.kts doesn't become the root.
+		local configs = require("lspconfig.configs")
+		if not configs.kotlin_lsp then
+			configs.kotlin_lsp = {
+				default_config = {
+					cmd = { "intellij-server", "--stdio" },
+					filetypes = { "kotlin" },
+					root_dir = util.root_pattern(
+						"settings.gradle.kts",
+						"settings.gradle",
+						"build.gradle.kts",
+						"build.gradle",
+						"pom.xml",
+						".git"
+					),
+					single_file_support = true,
+				},
+			}
+		end
+		lspconfig["kotlin_lsp"].setup({
+			capabilities = capabilities,
+			on_attach = function(client, bufnr)
+				on_attach(client, bufnr)
+				-- kotlin-lsp uses pull diagnostics, and nvim 0.10 only pulls on
+				-- open/change. The server never asks for a refresh, so diagnostics
+				-- pulled while it is still importing Gradle stay empty, and
+				-- edits in other files don't show here. Re-pull when the
+				-- buffer is entered or goes idle. pcall: _refresh is private API.
+				vim.api.nvim_create_autocmd({ "BufEnter", "CursorHold" }, {
+					group = vim.api.nvim_create_augroup("RadiaKotlinLspPull" .. bufnr, { clear = true }),
+					buffer = bufnr,
+					callback = function()
+						pcall(vim.lsp.util._refresh, "textDocument/diagnostic", {
+							bufnr = bufnr,
+							client_id = client.id,
+						})
+					end,
 				})
 			end,
 		})
