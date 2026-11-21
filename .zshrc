@@ -69,7 +69,7 @@ eval "$(rbenv init - --no-rehash zsh)"
 export PATH="/usr/local/opt/openjdk/bin:$PATH"
 
 export PATH=$PATH:$HOME/go/bin
-eval "$(zoxide init zsh)"
+# eval "$(zoxide init zsh)"
 
 
 
