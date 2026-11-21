@@ -123,7 +123,12 @@ export PATH=/Users/mac/.opencode/bin:$PATH
 
 
 claude-account1() {
-    CLAUDE_CONFIG_DIR="$HOME/.claude-account1" claude "$@"
+    local tok="$HOME/.claude-account1/.oauth_token"
+    if [[ -r $tok ]]; then
+        CLAUDE_CODE_OAUTH_TOKEN="$(<$tok)" CLAUDE_CONFIG_DIR="$HOME/.claude-account1" claude "$@"
+    else
+        CLAUDE_CONFIG_DIR="$HOME/.claude-account1" claude "$@"
+    fi
 }
 
 claude-account2() {
