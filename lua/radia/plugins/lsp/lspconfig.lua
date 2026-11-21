@@ -417,8 +417,33 @@ return {
 				},
 			}
 		end
+		-- kotlin-lsp warns "Couldn't resolve some dependencies" for each Android
+		-- library module's build/intermediates/full_jar/.../full.jar until
+		-- `createFullJarDebug` has run. Those jars aren't needed: its Gradle
+		-- import maps each one to the module's own sources too (a module
+		-- dependency), so code from other modules resolves from source, and a
+		-- built jar only adds a copy that goes stale. Drop those entries and
+		-- show whatever else the warning names.
+		local function drop_full_jar_warnings(err, result, ctx, config)
+			local prefix = "Couldn't resolve some dependencies: "
+			local message = result and result.message
+			if type(message) == "string" and message:sub(1, #prefix) == prefix then
+				local kept = {}
+				for entry in (message:sub(#prefix + 1) .. ", "):gmatch("(.-), ") do
+					if not entry:find("/build/intermediates/full_jar/", 1, true) then
+						table.insert(kept, entry)
+					end
+				end
+				if #kept == 0 then
+					return
+				end
+				result = vim.tbl_extend("force", result, { message = prefix .. table.concat(kept, ", ") })
+			end
+			return vim.lsp.handlers["window/showMessage"](err, result, ctx, config)
+		end
 		lspconfig["kotlin_lsp"].setup({
 			capabilities = capabilities,
+			handlers = { ["window/showMessage"] = drop_full_jar_warnings },
 			on_attach = function(client, bufnr)
 				on_attach(client, bufnr)
 				-- kotlin-lsp uses pull diagnostics, and nvim 0.10 only pulls on
