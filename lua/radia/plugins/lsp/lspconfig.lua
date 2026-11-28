@@ -441,6 +441,44 @@ return {
 			end
 			return vim.lsp.handlers["window/showMessage"](err, result, ctx, config)
 		end
+		-- kotlin-lsp points definitions in libraries at URIs like
+		-- jar:///…/kotlinx-coroutines-core-jvm-1.9.0.jar!/kotlinx/coroutines/Dispatchers.class.
+		-- Neovim can't read those, so `gd` opened an empty buffer and the jump
+		-- failed with "Cursor position outside buffer". Fill the buffer from the
+		-- server's `decompile` command (URI in, { code, language } out); its
+		-- lines match the ranges the server sends. nofile goes before filetype
+		-- so lspconfig doesn't try to attach to the decompiled view.
+		vim.api.nvim_create_autocmd("BufReadCmd", {
+			group = vim.api.nvim_create_augroup("RadiaKotlinJarUri", { clear = true }),
+			pattern = "jar:///*",
+			callback = function(args)
+				local uri = vim.api.nvim_buf_get_name(args.buf)
+				local client = vim.lsp.get_clients({ name = "kotlin_lsp" })[1]
+				if not client then
+					vim.notify("kotlin_lsp isn't running, can't open " .. uri, vim.log.levels.WARN)
+					return
+				end
+				local resp, err = client.request_sync(
+					"workspace/executeCommand",
+					{ command = "decompile", arguments = { uri } },
+					10000,
+					args.buf
+				)
+				local result = resp and resp.result
+				if type(result) ~= "table" or type(result.code) ~= "string" then
+					local reason = err or (resp and resp.err and resp.err.message) or "no code returned"
+					vim.notify("kotlin-lsp couldn't decompile " .. uri .. ": " .. tostring(reason), vim.log.levels.WARN)
+					return
+				end
+				local lines = vim.split(result.code:gsub("\r?\n$", ""), "\r?\n")
+				vim.bo[args.buf].buftype = "nofile"
+				vim.bo[args.buf].swapfile = false
+				vim.api.nvim_buf_set_lines(args.buf, 0, -1, false, lines)
+				vim.bo[args.buf].modifiable = false
+				vim.bo[args.buf].readonly = true
+				vim.bo[args.buf].filetype = result.language or "kotlin"
+			end,
+		})
 		lspconfig["kotlin_lsp"].setup({
 			capabilities = capabilities,
 			handlers = { ["window/showMessage"] = drop_full_jar_warnings },
