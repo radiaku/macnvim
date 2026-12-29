@@ -1,5 +1,5 @@
 return {
-	-- dir = "/Users/mac/Dev/personal/dadbodlua_ui",
+	-- dir = vim.fn.expand("~/Dev/personal/dadbodlua_ui"),
 	-- config = function()
 	-- 	require("dadbod_ui")
 	-- end,

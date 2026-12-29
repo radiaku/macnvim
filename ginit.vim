@@ -21,7 +21,16 @@ function! ResetFont()
   execute "GuiFont! JetBrainsMono Nerd Font:h14"
 endfunction
 
-let g:godot_executable = '/Users/mac/binapp/Godot.app/Contents/MacOS'
+for s:godot_dir in [
+      \ expand('~/binapp/Godot.app/Contents/MacOS'),
+      \ '/Applications/Godot.app/Contents/MacOS',
+      \ expand('~/Applications/Godot.app/Contents/MacOS'),
+      \]
+  if isdirectory(s:godot_dir)
+    let g:godot_executable = s:godot_dir
+    break
+  endif
+endfor
 
 
 " Set Editor Font

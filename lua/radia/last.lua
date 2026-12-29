@@ -38,7 +38,7 @@ vim.api.nvim_create_autocmd({ "BufEnter" }, {
 -- })
 
 vim.g.VM_show_warnings = 0
--- vim.g.OmniSharp_server_path = "/Users/mac/.cache/omnisharp-vim/omnisharp-roslyn/run"
+-- vim.g.OmniSharp_server_path = vim.fn.expand("~/.cache/omnisharp-vim/omnisharp-roslyn/run")
 -- vim.g.OmniSharp_server_use_net6 = true
 
 -- local pipepath = vim.fn.stdpath("cache") .. "/server.pipe"
@@ -62,14 +62,12 @@ vim.api.nvim_create_autocmd("FileType", {
 	end,
 })
 
-vim.lsp.handlers["textDocument/publishDiagnostics"] = vim.lsp.with(vim.lsp.diagnostic.on_publish_diagnostics, {
-	update_in_insert = false,
-})
-
 vim.diagnostic.config({
 	-- underline = {
 	-- 	severity = { max = vim.diagnostic.severity.INFO },
 	-- },
+	-- Only publish diagnostics when leaving insert mode
+	update_in_insert = false,
 	-- Use tiny-inline-diagnostic for inline messages; disable built-in virtual_text
 	virtual_text = false,
 	virtual_lines = false,

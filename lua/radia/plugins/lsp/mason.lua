@@ -45,8 +45,9 @@ return {
 				"emmet_ls",
 				"clangd",
 			},
-			-- auto-install configured servers (with lspconfig)
-			automatic_installation = true, -- not the same as ensure_installed
+			-- Servers are configured and enabled explicitly in lspconfig.lua
+			-- using Neovim's native `vim.lsp.config` / `vim.lsp.enable` API.
+			automatic_enable = false,
 		})
 
 		mason_tool_installer.setup({

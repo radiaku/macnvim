@@ -11,9 +11,8 @@ return {
 	},
 
 	config = function()
-		-- import lspconfig plugin
-		local lspconfig = require("lspconfig")
-		local util = require("lspconfig/util")
+		local util = require("lspconfig.util")
+		local unpack = table.unpack or unpack
 
 		-- Skip LSP attach for buffers whose file was deleted outside nvim, and
 		-- defer attach for non-focused buffers during bulk open / session
@@ -61,13 +60,13 @@ return {
 				buffer = bufnr,
 				callback = function()
 					local has_formatting_client = false
-					for _, attached_client in ipairs(vim.lsp.get_active_clients({ bufnr = bufnr })) do
+					for _, attached_client in ipairs(vim.lsp.get_clients({ bufnr = bufnr })) do
 						if attached_client.server_capabilities.documentFormattingProvider then
 							has_formatting_client = true
 							break
 						end
 					end
-					
+
 					if has_formatting_client then
 						vim.lsp.buf.format({ async = false })
 					end
@@ -75,348 +74,315 @@ return {
 			})
 		end
 
-		mason_lspconfig.setup_handlers({
-			function(server_name)
-				-- https://github.com/neovim/nvim-lspconfig/pull/3232
-				-- server_name = server_name == "tsserver" and "ts_ls" or server_name
-
-				lspconfig[server_name].setup({
-					capabilities = capabilities,
-					on_attach = on_attach,
-					flags = {
-						debounce_text_changes = 350,
-					},
-				})
-			end,
-
-			-- ["gdscript"] = function()
-			-- end,
-
-			["basedpyright"] = function()
-				local python_root_files = {
-					"WORKSPACE", -- added for Bazel; items below are from default config
-					"pyproject.toml",
-					"setup.py",
-					"setup.cfg",
-					"requirements.txt",
-					"Pipfile",
-				}
-
-				local site_packages_path = ""
-				local python_install_path = ""
-				if vim.fn.has("win32") == 1 then
-					python_install_path = vim.fn.exepath("python")
-					local python_directory = python_install_path:match("(.*)\\[^\\]*$")
-					site_packages_path = python_directory .. "\\lib\\site-packages"
-				else
-					python_install_path = vim.fn.exepath("python3")
+		-- Helpers to convert the old lspconfig `root_dir(fname)` functions to
+		-- Neovim's native `root_dir(bufnr, on_dir)` signature.
+		local function root_dir_for(patterns, fallback)
+			return function(bufnr, on_dir)
+				local fname = vim.api.nvim_buf_get_name(bufnr)
+				local root = util.root_pattern(unpack(patterns))(fname)
+				if not root and fallback then
+					root = fallback(fname)
 				end
+				on_dir(root)
+			end
+		end
 
-				lspconfig["basedpyright"].setup({
-					filetypes = { "python", ".py" },
+		local function git_or_cwd(fname)
+			return util.find_git_ancestor(fname) or vim.fn.getcwd()
+		end
 
-					root_dir = function(fname)
-						table.unpack = table.unpack or unpack
-						return util.root_pattern(table.unpack(python_root_files))(fname)
-							or util.find_git_ancestor(fname)
-							or util.path.dirname(fname)
-					end,
-					settings = {
+		local function cwd()
+			return vim.fn.getcwd()
+		end
 
-						basedpyright = {
-							analysis = {
-								diagnosticMode = "openFilesOnly",
-								typeCheckingMode = "basic",
-								autoSearchPaths = true,
-								extraPaths = { site_packages_path },
-								useLibraryCodeForTypes = true,
-								diagnosticSeverityOverrides = {
-									["reportOperatorIssue"] = "none",
-									["reportOptionalSubscript"] = "none",
-									["reportOptionalIterable"] = "none",
-									["reportArgumentType"] = "none",
-									["reportIndexIssue"] = "none",
-									["reportGeneralTypeIssues"] = "none",
-									["reportAssignmentType"] = "none",
-									["reportOptionalOperand"] = "none",
-									["reportAttributeAccessIssue"] = "none",
-									["reportOptionalMemberAccess"] = "none",
-									["reportCallIssue"] = "none",
-									["reportUnusedImport"] = "none",
-									["reportUnusedParameter"] = "none",
-									["reportUnusedFunction"] = "none",
-									["reportUnusedVariable"] = "none",
-									["reportPrivateImportUsage"] = "none",
-								},
+		local python_root_files = {
+			"WORKSPACE", -- added for Bazel; items below are from default config
+			"pyproject.toml",
+			"setup.py",
+			"setup.cfg",
+			"requirements.txt",
+			"Pipfile",
+		}
+
+		local site_packages_path = ""
+		if vim.fn.has("win32") == 1 then
+			local python_install_path = vim.fn.exepath("python")
+			local python_directory = python_install_path:match("(.*)\\[^\\]*$")
+			site_packages_path = python_directory .. "\\lib\\site-packages"
+		end
+
+		-- Per-server overrides. Servers not listed here or in the defaults
+		-- below are configured with `default_config` if installed via Mason.
+		local server_configs = {
+			basedpyright = {
+				filetypes = { "python", ".py" },
+				root_dir = function(bufnr, on_dir)
+					local fname = vim.api.nvim_buf_get_name(bufnr)
+					local root = util.root_pattern(unpack(python_root_files))(fname)
+						or util.find_git_ancestor(fname)
+						or util.path.dirname(fname)
+					on_dir(root)
+				end,
+				settings = {
+					basedpyright = {
+						analysis = {
+							diagnosticMode = "openFilesOnly",
+							typeCheckingMode = "basic",
+							autoSearchPaths = true,
+							extraPaths = { site_packages_path },
+							useLibraryCodeForTypes = true,
+							diagnosticSeverityOverrides = {
+								["reportOperatorIssue"] = "none",
+								["reportOptionalSubscript"] = "none",
+								["reportOptionalIterable"] = "none",
+								["reportArgumentType"] = "none",
+								["reportIndexIssue"] = "none",
+								["reportGeneralTypeIssues"] = "none",
+								["reportAssignmentType"] = "none",
+								["reportOptionalOperand"] = "none",
+								["reportAttributeAccessIssue"] = "none",
+								["reportOptionalMemberAccess"] = "none",
+								["reportCallIssue"] = "none",
+								["reportUnusedImport"] = "none",
+								["reportUnusedParameter"] = "none",
+								["reportUnusedFunction"] = "none",
+								["reportUnusedVariable"] = "none",
+								["reportPrivateImportUsage"] = "none",
 							},
 						},
 					},
-				})
-			end,
+				},
+			},
 
-			["mesonlsp"] = function()
-				lspconfig["mesonlsp"].setup({
-					filetypes = {
-						".swift",
-						"swift",
-					},
-					capabilities = capabilities,
-					root_dir = util.root_pattern("meson.build", "meson_options.txt", "meson.options", ".git"),
-					-- cmd = { bin_path .. "typescript-language-server.cmd" },
-				})
-			end,
+			mesonlsp = {
+				filetypes = {
+					".swift",
+					"swift",
+				},
+				capabilities = capabilities,
+				root_dir = root_dir_for({
+					"meson.build",
+					"meson_options.txt",
+					"meson.options",
+					".git",
+				}),
+			},
 
-			["vtsls"] = function()
-				lspconfig["vtsls"].setup({
-					-- capabilities = capabilities,
-					root_dir = util.root_pattern("package.json", ".git") or vim.fn.getcwd(),
-					-- cmd = { bin_path .. "typescript-language-server.cmd" },
-				})
-			end,
+			vtsls = {
+				root_dir = root_dir_for({ "package.json", ".git" }, cwd),
+			},
 
-			["omnisharp"] = function()
-				lspconfig["omnisharp"].setup({
-					filetypes = {
-						"cs",
-						"csharp",
-						"c_sharp",
-					},
-					-- capabilities = capabilities,
-					root_dir = util.root_pattern("package.json")
-						or ".git"
-						or util.root_pattern("csproj")
-						or vim.fn.getcwd(),
-					autoformat = false,
-				})
-			end,
+			omnisharp = {
+				filetypes = {
+					"cs",
+					"csharp",
+					"c_sharp",
+				},
+				root_dir = root_dir_for({ "package.json", ".git", "*.csproj" }, cwd),
+				autoformat = false,
+			},
 
-			["tailwindcss"] = function()
-				lspconfig["tailwindcss"].setup({
-					filetypes = {
-						"css",
-						"typescriptreact",
-						"typescript",
-						"javascriptreact",
-						"javascript",
-						"sass",
-						"templ",
-						"scss",
-						"less",
-						"liquid",
-						"svelte",
-					},
-					-- capabilities = capabilities,
-					root_dir = util.root_pattern("tailwind.config.js", "package.json") or vim.fn.getcwd(),
-					autoformat = false,
-					settings = {
-						tailwindCSS = {
-							includeLanguages = {
-								templ = "html",
-							},
-							experimental = {
-								classRegex = {
-									[[class= "([^"]*)]],
-									[[class: "([^"]*)]],
-								},
+			tailwindcss = {
+				filetypes = {
+					"css",
+					"typescriptreact",
+					"typescript",
+					"javascriptreact",
+					"javascript",
+					"sass",
+					"templ",
+					"scss",
+					"less",
+					"liquid",
+					"svelte",
+				},
+				root_dir = root_dir_for({ "tailwind.config.js", "package.json" }, cwd),
+				settings = {
+					tailwindCSS = {
+						includeLanguages = {
+							templ = "html",
+						},
+						experimental = {
+							classRegex = {
+								[[class= "([^"]*)]],
+								[[class: "([^"]*)]],
 							},
 						},
 					},
-					-- cmd = { bin_path .. "tailwindcss-language-server.cmd" },
-				})
-			end,
+				},
+			},
 
-			["gopls"] = function()
-				lspconfig["gopls"].setup({
-					filetypes = { "go" },
-					settings = {
-						gopls = {
-							analyses = {
-								modernize = false,
-								unusedparams = false,
-								unusedwrite = false,
-								errcheck = false,
-								unusedfunc = false,
-								unused = false,
-							},
+			gopls = {
+				filetypes = { "go" },
+				settings = {
+					gopls = {
+						analyses = {
+							modernize = false,
+							unusedparams = false,
+							unusedwrite = false,
+							errcheck = false,
+							unusedfunc = false,
+							unused = false,
 						},
 					},
-					-- capabilities = capabilities,
-				})
-			end,
+				},
+			},
 
-			["clangd"] = function()
-				lspconfig["clangd"].setup({
-					capabilities = capabilities,
-					on_attach = on_attach,
-					flags = {
-						debounce_text_changes = 350,
-					},
-					cmd = {
-						"clangd",
-						"--clang-tidy=false",
-						-- Mason's universal macOS build defaults to an arm64 target, even on
-						-- Intel, which breaks x86 intrinsics and #ifdefs. Querying the system
-						-- compiler gets the real target. Apple toolchain paths only, since
-						-- compile_commands.json picks which matching binary gets executed.
-						"--query-driver=/usr/bin/clang*,/usr/bin/c++,/usr/bin/cc,/Library/Developer/CommandLineTools/usr/bin/*,/Applications/Xcode*.app/Contents/Developer/Toolchains/*/usr/bin/*",
-					},
-				})
-			end,
+			clangd = {
+				capabilities = capabilities,
+				on_attach = on_attach,
+				flags = {
+					debounce_text_changes = 350,
+				},
+				cmd = {
+					"clangd",
+					"--clang-tidy=false",
+					-- Mason's universal macOS build defaults to an arm64 target, even on
+					-- Intel, which breaks x86 intrinsics and #ifdefs. Querying the system
+					-- compiler gets the real target. Apple toolchain paths only, since
+					-- compile_commands.json picks which matching binary gets executed.
+					"--query-driver=/usr/bin/clang*,/usr/bin/c++,/usr/bin/cc,/Library/Developer/CommandLineTools/usr/bin/*,/Applications/Xcode*.app/Contents/Developer/Toolchains/*/usr/bin/*",
+				},
+			},
 
-			-- ["phpactor"] = function()
-			-- 	lspconfig["phpactor"].setup({
-			-- 		filetypes = { "php" },
-			-- 		root_dir = function(pattern)
-			-- 			local cwd = vim.loop.cwd()
-			-- 			local root =
-			-- 				util.root_pattern("composer.json", ".git", ".phpactor.json", ".phpactor.yml")(pattern)
-			--
-			-- 			-- prefer cwd if root is a descendant
-			-- 			return util.path.is_descendant(cwd, root) and cwd or root
-			-- 		end,
-			-- 	})
-			-- end,
-
-			["intelephense"] = function()
-				lspconfig["intelephense"].setup({
-					-- capabilities = capabilities,
-					cmd = { "intelephense", "--stdio" },
-					priority = 10,
-					filetypes = { "php" },
-					root_dir = function(pattern)
-						local cwd = vim.fn.getcwd()
-						local root = util.root_pattern("composer.json", ".git")(pattern)
-						return util.path.is_descendant(cwd, root) and cwd or root
-					end,
-					settings = {
-						intelephense = {
-							diagnostics = {
-								-- undefinedProperties = false,
-								unusedSymbols = false,
-								undefinedSymbols = false,
-								undefinedMethods = false,
-								undefinedProperties = false,
-								undefinedTypes = false,
-							},
-							telemetry = {
-								enabled = false,
-							},
-							completion = {
-								fullyQualifyGlobalConstantsAndFunctions = false,
-							},
-							phpdoc = {
-								returnVoid = false,
-							},
+			intelephense = {
+				cmd = { "intelephense", "--stdio" },
+				priority = 10,
+				filetypes = { "php" },
+				root_dir = function(bufnr, on_dir)
+					local fname = vim.api.nvim_buf_get_name(bufnr)
+					local cwd_dir = vim.fn.getcwd()
+					local root = util.root_pattern("composer.json", ".git")(fname)
+					if root and util.path.is_descendant(cwd_dir, root) then
+						on_dir(cwd_dir)
+					else
+						on_dir(root)
+					end
+				end,
+				settings = {
+					intelephense = {
+						diagnostics = {
+							-- undefinedProperties = false,
+							unusedSymbols = false,
+							undefinedSymbols = false,
+							undefinedMethods = false,
+							undefinedProperties = false,
+							undefinedTypes = false,
+						},
+						telemetry = {
+							enabled = false,
+						},
+						completion = {
+							fullyQualifyGlobalConstantsAndFunctions = false,
+						},
+						phpdoc = {
+							returnVoid = false,
 						},
 					},
-				})
-			end,
+				},
+			},
 
-			["html"] = function()
-				lspconfig["html"].setup({
-					filetypes = {
-						"html",
-						"*.tmpl",
-						"gotexttmpl",
+			html = {
+				filetypes = {
+					"html",
+					"*.tmpl",
+					"gotexttmpl",
+				},
+				init_options = {
+					embeddedLanguages = {
+						css = true,
+						javascript = true,
 					},
-					-- capabilities = capabilities,
-					init_options = {
-						embeddedLanguages = {
-							css = true,
-							javascript = true,
+					provideFormatter = true,
+				},
+				root_dir = root_dir_for({ "package.json" }, cwd),
+				priority = 1,
+			},
+
+			emmet_ls = {
+				filetypes = {
+					"html",
+					"templ",
+					"typescriptreact",
+					"typescript",
+					"javascriptreact",
+					"javascript",
+					"css",
+					"sass",
+					"scss",
+					"less",
+					"svelte",
+					"liquid",
+				},
+			},
+
+			lua_ls = {
+				settings = {
+					Lua = {
+						-- make the language server recognize "vim" global
+						diagnostics = {
+							globals = { "vim", "MiniMap" },
+							disable = { "incomplete-signature-doc", "missing-fields" },
 						},
-						provideFormatter = true,
-					},
-
-					root_dir = util.root_pattern("package.json") or vim.fn.getcwd(),
-					autoformat = false,
-					priority = 1,
-					-- cmd = { bin_path .. "vscode-html-language-server.cmd" },
-				})
-			end,
-
-			["emmet_ls"] = function()
-				-- configure emmet language server
-				lspconfig["emmet_ls"].setup({
-					-- capabilities = capabilities,
-					filetypes = {
-						"html",
-						"templ",
-						"typescriptreact",
-						"typescript",
-						"javascriptreact",
-						"javascript",
-						"css",
-						"sass",
-						"scss",
-						"less",
-						"svelte",
-						"liquid",
-					},
-				})
-			end,
-
-			["lua_ls"] = function()
-				-- configure lua server (with special settings)
-				lspconfig["lua_ls"].setup({
-					-- capabilities = capabilities,
-					settings = {
-						Lua = {
-							-- make the language server recognize "vim" global
-							diagnostics = {
-								globals = { "vim", "MiniMap" },
-								disable = { "incomplete-signature-doc", "missing-fields" },
+						workspace = {
+							-- Make the server aware of Neovim runtime files
+							library = {
+								"${3rd}/luv/library",
+								vim.env.VIMRUNTIME,
+								vim.api.nvim_get_runtime_file("", true),
+								vim.fn.expand("$VIMRUNTIME/lua"),
+								vim.fn.expand("$VIMRUNTIME/lua/vim/lsp"),
+								vim.fn.stdpath("data") .. "/lazy/ui/nvchad_types",
+								vim.fn.stdpath("data") .. "/lazy/lazy.nvim/lua/lazy",
 							},
-							workspace = {
-								-- Make the server aware of Neovim runtime files
-								library = {
-									"${3rd}/luv/library",
-									vim.env.VIMRUNTIME,
-									vim.api.nvim_get_runtime_file("", true),
-									vim.fn.expand("$VIMRUNTIME/lua"),
-									vim.fn.expand("$VIMRUNTIME/lua/vim/lsp"),
-									vim.fn.stdpath("data") .. "/lazy/ui/nvchad_types",
-									vim.fn.stdpath("data") .. "/lazy/lazy.nvim/lua/lazy",
-								},
-							},
-							-- Do not send telemetry data containing a randomized but unique identifier
-							telemetry = {
-								enable = false,
-							},
-							-- completion = {
-							-- 	callSnippet = "Replace",
-							-- },
 						},
+						-- Do not send telemetry data containing a randomized but unique identifier
+						telemetry = {
+							enable = false,
+						},
+						-- completion = {
+						-- 	callSnippet = "Replace",
+						-- },
 					},
-				})
-			end,
-		})
+				},
+			},
+		}
+
+		local default_config = {
+			capabilities = capabilities,
+			on_attach = on_attach,
+			flags = {
+				debounce_text_changes = 350,
+			},
+		}
+
+		-- Servers without a custom override above (and not installed yet, so
+		-- not picked up dynamically below) still get the default config.
+		local default_servers = { "cssls", "jsonls" }
+		for _, server_name in ipairs(default_servers) do
+			server_configs[server_name] = default_config
+		end
+
+		for server_name, server_config in pairs(server_configs) do
+			vim.lsp.config(server_name, server_config)
+		end
+
+		-- Also configure any extra servers installed via Mason with defaults.
+		for _, server_name in ipairs(mason_lspconfig.get_installed_servers()) do
+			if not server_configs[server_name] then
+				vim.lsp.config(server_name, default_config)
+				server_configs[server_name] = default_config
+			end
+		end
+
+		for server_name in pairs(server_configs) do
+			vim.lsp.enable(server_name)
+		end
 
 		-- Kotlin: JetBrains' kotlin-lsp (Mason package `kotlin-lsp`, linked as
 		-- `intellij-server`). Replaces fwcd's kotlin-language-server, which is
 		-- unmaintained, bundles an old Kotlin compiler and breaks on Gradle's
-		-- configuration cache. This nvim-lspconfig predates a built-in
-		-- kotlin_lsp config and mason-lspconfig has no mapping for it, so it's
-		-- registered here. settings.gradle* comes first so a module's own
-		-- build.gradle.kts doesn't become the root.
-		local configs = require("lspconfig.configs")
-		if not configs.kotlin_lsp then
-			configs.kotlin_lsp = {
-				default_config = {
-					cmd = { "intellij-server", "--stdio" },
-					filetypes = { "kotlin" },
-					root_dir = util.root_pattern(
-						"settings.gradle.kts",
-						"settings.gradle",
-						"build.gradle.kts",
-						"build.gradle",
-						"pom.xml",
-						".git"
-					),
-					single_file_support = true,
-				},
-			}
-		end
+		-- configuration cache.
 		-- kotlin-lsp warns "Couldn't resolve some dependencies" for each Android
 		-- library module's build/intermediates/full_jar/.../full.jar until
 		-- `createFullJarDebug` has run. Those jars aren't needed: its Gradle
@@ -447,7 +413,7 @@ return {
 		-- failed with "Cursor position outside buffer". Fill the buffer from the
 		-- server's `decompile` command (URI in, { code, language } out); its
 		-- lines match the ranges the server sends. nofile goes before filetype
-		-- so lspconfig doesn't try to attach to the decompiled view.
+		-- so LSP doesn't try to attach to the decompiled view.
 		vim.api.nvim_create_autocmd("BufReadCmd", {
 			group = vim.api.nvim_create_augroup("RadiaKotlinJarUri", { clear = true }),
 			pattern = "jar:///*",
@@ -479,8 +445,17 @@ return {
 				vim.bo[args.buf].filetype = result.language or "kotlin"
 			end,
 		})
-		lspconfig["kotlin_lsp"].setup({
-			capabilities = capabilities,
+		vim.lsp.config("kotlin_lsp", {
+			cmd = { "intellij-server", "--stdio" },
+			filetypes = { "kotlin" },
+			root_dir = root_dir_for({
+				"settings.gradle.kts",
+				"settings.gradle",
+				"build.gradle.kts",
+				"build.gradle",
+				"pom.xml",
+				".git",
+			}),
 			handlers = { ["window/showMessage"] = drop_full_jar_warnings },
 			on_attach = function(client, bufnr)
 				on_attach(client, bufnr)
@@ -501,15 +476,16 @@ return {
 				})
 			end,
 		})
+		vim.lsp.enable("kotlin_lsp")
 
 		-- this is for godot, cause we use another server
 		local port = os.getenv("GDScript_Port") or "6005"
 		local cmd = vim.lsp.rpc.connect("127.0.0.1", tonumber(port))
-		lspconfig["gdscript"].setup({
-			root_dir = util.root_pattern("project.godot", ".git"),
+		vim.lsp.config("gdscript", {
+			root_dir = root_dir_for({ "project.godot", ".git" }),
 			filetypes = { "gd", "gdscript", "gdscript3" },
-			-- name = "godot",
 			cmd = cmd,
 		})
+		vim.lsp.enable("gdscript")
 	end,
 }

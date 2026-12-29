@@ -1,8 +1,7 @@
 -- Guard: don't attach LSP to buffers whose file is missing on disk
 -- (e.g. opened from oldfiles/session after being deleted outside nvim).
--- Covers both Mason and direct setups: every lspconfig server attaches
--- through manager:try_add, and all manager instances share methods via
--- __index on the module table, so one patch gates them all.
+-- Every server is enabled through Neovim's native `vim.lsp.enable` API, which
+-- ultimately calls `vim.lsp.start`, so one patch there gates them all.
 --
 -- Also owns external-change handling: defining FileChangedShell disables
 -- Neovim's default autoread path, so this must auto-reload unmodified
@@ -33,23 +32,39 @@ function M.setup()
 	end
 	vim.g.__radia_lsp_guard = true
 
-	local ok, manager = pcall(require, "lspconfig.manager")
-	if ok then
-		local try_add = manager.try_add
-		---@diagnostic disable-next-line: duplicate-set-field
-		function manager:try_add(bufnr, project_root, silent)
-			bufnr = bufnr or vim.api.nvim_get_current_buf()
-			if file_missing(bufnr) then
-				vim.b[bufnr].radia_lsp_deferred = true
-				return
-			end
-			-- Bulk open / session restore: only attach to the focused buffer.
-			if bufnr ~= vim.api.nvim_get_current_buf() then
-				vim.b[bufnr].radia_lsp_focus_deferred = true
-				return
-			end
-			return try_add(self, bufnr, project_root, silent)
+	-- Native LSP (vim.lsp.enable -> vim.lsp.start): gate before a client is
+	-- created or attached.
+	local restarting = false
+	local orig_start = vim.lsp.start
+	---@diagnostic disable-next-line: duplicate-set-field
+	vim.lsp.start = function(config, opts)
+		opts = opts or {}
+		local bufnr = opts.bufnr
+		if bufnr == nil or bufnr == 0 then
+			bufnr = vim.api.nvim_get_current_buf()
 		end
+		if file_missing(bufnr) then
+			vim.b[bufnr].radia_lsp_deferred = true
+			return
+		end
+		-- Bulk open / session restore: only attach to the focused buffer.
+		if not restarting and bufnr ~= vim.api.nvim_get_current_buf() then
+			vim.b[bufnr].radia_lsp_focus_deferred = true
+			return
+		end
+		return orig_start(config, opts)
+	end
+
+	local function restart_lsp(buf)
+		if not vim.api.nvim_buf_is_valid(buf) then
+			return
+		end
+		restarting = true
+		pcall(vim.api.nvim_exec_autocmds, "FileType", {
+			group = "nvim.lsp.enable",
+			buffer = buf,
+		})
+		restarting = false
 	end
 
 	local group = vim.api.nvim_create_augroup("RadiaLspGuard", { clear = true })
@@ -83,9 +98,7 @@ function M.setup()
 					return
 				end
 				vim.b[buf].radia_lsp_focus_deferred = nil
-				vim.api.nvim_buf_call(buf, function()
-					pcall(vim.cmd, "LspStart")
-				end)
+				restart_lsp(buf)
 			end, 80)
 		end,
 	})
@@ -204,9 +217,7 @@ function M.setup()
 		callback = function(args)
 			if vim.b[args.buf].radia_lsp_deferred and not file_missing(args.buf) then
 				vim.b[args.buf].radia_lsp_deferred = nil
-				vim.api.nvim_buf_call(args.buf, function()
-					vim.cmd("LspStart")
-				end)
+				restart_lsp(args.buf)
 			end
 		end,
 	})

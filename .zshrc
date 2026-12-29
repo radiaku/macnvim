@@ -35,7 +35,12 @@ setopt HIST_REDUCE_BLANKS
 setopt HIST_VERIFY
 setopt EXTENDED_HISTORY
 
-eval "$(/usr/local/bin/brew shellenv)"
+# Load Homebrew from whichever prefix exists (Apple Silicon vs Intel)
+if [[ -x /opt/homebrew/bin/brew ]]; then
+  eval "$(/opt/homebrew/bin/brew shellenv)"
+elif [[ -x /usr/local/bin/brew ]]; then
+  eval "$(/usr/local/bin/brew shellenv)"
+fi
 
 export ZSH="$HOME/.oh-my-zsh"
 
@@ -66,7 +71,7 @@ export NVM_DIR="$HOME/.nvm"
 
 export PATH=~/.local/bin/:$PATH
 eval "$(rbenv init - --no-rehash zsh)"
-export PATH="/usr/local/opt/openjdk/bin:$PATH"
+[[ -d "${HOMEBREW_PREFIX:-/usr/local}/opt/openjdk/bin" ]] && export PATH="${HOMEBREW_PREFIX:-/usr/local}/opt/openjdk/bin:$PATH"
 
 export PATH=$PATH:$HOME/go/bin
 # eval "$(zoxide init zsh)"
@@ -77,9 +82,9 @@ export ANDROID_HOME="$HOME/Library/Android/sdk"
 export PATH="$HOME/Library/Android/sdk/tools:$HOME/Library/Android/sdk/platform-tools:${PATH}"
 
 # export PATH="/usr/local/opt/go@1.22/bin:$PATH"
-export PATH="/Users/mac/binapp:$PATH"
-export PATH="/Users/mac/bin/flutter/bin:$PATH"
-export PATH="/Applications/MAMP/Library/bin:$PATH"
+[[ -d "$HOME/binapp" ]] && export PATH="$HOME/binapp:$PATH"
+[[ -d "$HOME/bin/flutter/bin" ]] && export PATH="$HOME/bin/flutter/bin:$PATH"
+[[ -d "/Applications/MAMP/Library/bin" ]] && export PATH="/Applications/MAMP/Library/bin:$PATH"
 
 export PATH="$PATH:/Applications/Xcode.app/Contents/Developer/usr/bin"
 
@@ -95,10 +100,10 @@ eval "$(pyenv init - zsh)"
 export SDKMAN_DIR="$HOME/.sdkman"
 [[ -s "$HOME/.sdkman/bin/sdkman-init.sh" ]] && source "$HOME/.sdkman/bin/sdkman-init.sh"
 
-export PATH="/usr/local/opt/postgresql@15/bin:$PATH"
+[[ -d "${HOMEBREW_PREFIX:-/usr/local}/opt/postgresql@15/bin" ]] && export PATH="${HOMEBREW_PREFIX:-/usr/local}/opt/postgresql@15/bin:$PATH"
 
 # bun completions
-[ -s "/Users/mac/.bun/_bun" ] && source "/Users/mac/.bun/_bun"
+[ -s "$HOME/.bun/_bun" ] && source "$HOME/.bun/_bun"
 
 # bun
 export BUN_INSTALL="$HOME/.bun"
@@ -106,19 +111,25 @@ export PATH="$BUN_INSTALL/bin:$PATH"
 
 
 # brew install openjdk@17
-export JAVA_HOME="/usr/local/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home"
-export PATH="$JAVA_HOME/bin:$PATH"
+for _brew_prefix in /opt/homebrew /usr/local; do
+  if [[ -d "$_brew_prefix/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home" ]]; then
+    export JAVA_HOME="$_brew_prefix/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home"
+    export PATH="$JAVA_HOME/bin:$PATH"
+    break
+  fi
+done
+unset _brew_prefix
 
 # Added by Antigravity
-export PATH="/Users/mac/.antigravity/antigravity/bin:$PATH"
+[[ -d "$HOME/.antigravity/antigravity/bin" ]] && export PATH="$HOME/.antigravity/antigravity/bin:$PATH"
 
 [[ "$TERM_PROGRAM" == "kiro" ]] && . "$(kiro --locate-shell-integration-path zsh)"
 
 . "$HOME/.local/bin/env"
-export PATH=/opt/nvim-0.10.4/bin:$PATH
+[[ -d /opt/nvim-0.10.4/bin ]] && export PATH=/opt/nvim-0.10.4/bin:$PATH
 
 # opencode
-export PATH=/Users/mac/.opencode/bin:$PATH
+[[ -d "$HOME/.opencode/bin" ]] && export PATH="$HOME/.opencode/bin:$PATH"
 
 
 

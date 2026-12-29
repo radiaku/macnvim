@@ -64,11 +64,20 @@ if wezterm.target_triple == "x86_64-pc-windows-msvc" then
 		})
 	end
 else
-	local zsh_bin_path = "/usr/local/bin/zsh"
-	if file_exists(zsh_bin_path) then
+	local function first_existing(paths)
+		for _, path in ipairs(paths) do
+			if file_exists(path) then
+				return path
+			end
+		end
+	end
+
+	local zsh_bin_path = first_existing({ "/bin/zsh", "/usr/bin/zsh", "/opt/homebrew/bin/zsh", "/usr/local/bin/zsh" })
+	if zsh_bin_path then
 		config.default_prog = { zsh_bin_path, "-l" }
 	else
-		config.default_prog = { "/usr/local/bin/bash", "-l" }
+		local bash_bin_path = first_existing({ "/bin/bash", "/usr/bin/bash", "/opt/homebrew/bin/bash", "/usr/local/bin/bash" })
+		config.default_prog = { bash_bin_path or "bash", "-l" }
 	end
 	table.insert(config.launch_menu, { label = "zsh", args = { "zsh", "-l" } })
 	table.insert(config.launch_menu, { label = "bash", args = { "bash", "-l" } })
