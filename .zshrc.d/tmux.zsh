@@ -68,7 +68,26 @@ fzf-cd() {
 
   test -f "$target" && target="${target%/*}"
 
-  cd "$target"
+  target="${target%/}"
+
+  local parent_dir session_name pane_info
+  parent_dir="$(basename "$(dirname "$target")")"
+  session_name="$(sanitize_session_name "fzf-${parent_dir:0:1}_$(basename "$target")")"
+
+  # Existing session that has wandered off: bring it back to the folder.
+  # If a program is running in the pane, open a new window instead.
+  if tmux has-session -t "=$session_name" 2>/dev/null; then
+    pane_info="$(tmux display-message -p -t "=$session_name:" '#{pane_current_command}|#{pane_current_path}')"
+    if [[ "${pane_info#*|}" != "${target:A}" ]]; then
+      if [[ "${pane_info%%|*}" == zsh ]]; then
+        tmux send-keys -t "=$session_name:" C-u " cd ${(q)target}" Enter
+      else
+        tmux new-window -t "=$session_name:" -c "$target"
+      fi
+    fi
+  fi
+
+  manage_tmux_session "$session_name" "$target"
   zle reset-prompt
 }
 
