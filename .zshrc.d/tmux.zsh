@@ -68,18 +68,7 @@ fzf-cd() {
 
   test -f "$target" && target="${target%/*}"
 
-  parent_dir="$(basename "$(dirname "$target")")"
-  prefix="${parent_dir:0:1}"  # First letter
-  basename="$(basename "$target")"
-  session_name="fzf-${prefix}_${basename}"
-  session_name="$(sanitize_session_name "$session_name")"
-
-  manage_tmux_session "$session_name" "$target" || {
-    echo "Failed to create or attach to tmux session."
-    return 1
-  }
-
-  # Reset the prompt after exiting the tmux session
+  cd "$target"
   zle reset-prompt
 }
 
