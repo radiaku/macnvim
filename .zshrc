@@ -21,6 +21,7 @@ alias py3='python3'
 DISABLE_AUTO_UPDATE="true"
 
 
+
 # History configuration
 HISTFILE="$HOME/.zsh_history"
 HISTSIZE=50000
@@ -149,3 +150,5 @@ claude-account2() {
 claude-account3() {
     CLAUDE_CONFIG_DIR="$HOME/.claude-account3" claude "$@"
 }
+
+bindkey -e
