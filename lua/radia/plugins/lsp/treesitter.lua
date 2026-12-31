@@ -1,104 +1,102 @@
+-- nvim-treesitter `main` branch: it only installs parsers and queries. Highlighting,
+-- indentation and textobject keymaps are enabled per buffer in attach() below.
+-- Needs the `tree-sitter` CLI (brew install tree-sitter-cli) to build parsers.
+
+-- installed on startup when missing
+local parsers = {
+	"json",
+	"javascript",
+	"html",
+	"go",
+	"php",
+	"python",
+	"css",
+	"bash",
+	"lua",
+	"vim",
+	"gitignore",
+	"query",
+	"cpp",
+}
+
+local textobjects = {
+	["ab"] = { capture = "block.outer", desc = "Select outer part of a block" },
+	["ib"] = { capture = "block.inner", desc = "Select inner part of a block" },
+
+	["al"] = { capture = "loop.outer", desc = "Select outer part of a loop" },
+	["il"] = { capture = "loop.inner", desc = "Select inner part of a loop" },
+
+	["ac"] = { capture = "conditional.outer", desc = "Select outer part of a conditional definition" },
+	["ic"] = { capture = "conditional.inner", desc = "Select inner part of a conditional definition" },
+
+	["af"] = { capture = "function.outer", desc = "Select outer part of a method/function definition" },
+	["if"] = { capture = "function.inner", desc = "Select inner part of a method/function definition" },
+}
+
+local MAX_BYTES = 500000
+
+local function is_too_big(buf)
+	-- set by bigfile.nvim
+	if vim.b[buf].bigfile_disable_treesitter then
+		return true
+	end
+	return vim.api.nvim_buf_get_offset(buf, vim.api.nvim_buf_line_count(buf)) > MAX_BYTES
+end
+
+local function attach(buf, filetype)
+	local lang = vim.treesitter.language.get_lang(filetype)
+	if not lang or not vim.treesitter.language.add(lang) then
+		return
+	end
+
+	if is_too_big(buf) then
+		-- nvim's own ftplugins already start it for lua, markdown, help and query
+		vim.treesitter.stop(buf)
+		return
+	end
+
+	if vim.treesitter.query.get(lang, "highlights") then
+		vim.treesitter.start(buf, lang)
+	end
+
+	if vim.treesitter.query.get(lang, "indents") then
+		vim.bo[buf].indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
+	end
+
+	-- Only map what the language supports, so the builtin ab/ib keep working elsewhere
+	local query = vim.treesitter.query.get(lang, "textobjects")
+	for lhs, obj in pairs(query and textobjects or {}) do
+		if vim.list_contains(query.captures, obj.capture) then
+			vim.keymap.set({ "x", "o" }, lhs, function()
+				require("nvim-treesitter-textobjects.select").select_textobject("@" .. obj.capture, "textobjects")
+			end, { buffer = buf, desc = obj.desc })
+		end
+	end
+end
+
 return {
 	{
 		"nvim-treesitter/nvim-treesitter",
-		commit = "7bbed4",
-		event = { "BufReadPre", "BufNewFile" },
-		-- build = ":TSUpdate",
+		branch = "main",
+		lazy = false, -- the main branch does not support lazy-loading
+		build = ":TSUpdate",
 		dependencies = {
 			{ "windwp/nvim-ts-autotag", commit = "a1d526" },
-			{ "nvim-treesitter/nvim-treesitter-textobjects" },
+			{ "nvim-treesitter/nvim-treesitter-textobjects", branch = "main" },
 		},
 		config = function()
-			-- import nvim-treesitter plugin
-			local treesitter = require("nvim-treesitter.configs")
+			require("nvim-treesitter").install(parsers)
 
-			-- configure treesitter
-			treesitter.setup({
-				-- enable syntax highlighting
-				highlight = {
-					enable = true,
-				},
-				-- enable indentation
-				indent = { enable = true },
-				-- enable autotagging (w/ nvim-ts-autotag plugin)
-				autotag = {
-					enable = false,
-				},
-				disable = function()
-					return string.len(table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), "")) > 500000
-				end,
-				-- ensure these language parsers are installed
-				ensure_installed = {
-					"json",
-					"javascript",
-					"html",
-					"go",
-					"php",
-					"python",
-					"css",
-					"bash",
-					"lua",
-					"vim",
-					"gitignore",
-					"query",
-					"cpp",
-				},
-				incremental_selection = {
-					enable = false,
-					-- keymaps = {
-					-- 	init_selection = "<C-space>",
-					-- 	node_incremental = "<C-space>",
-					-- 	scope_incremental = false,
-					-- 	node_decremental = "<bs>",
-					-- },
-				},
-				textobjects = {
-					select = {
-						enable = true,
-
-						lookahead = true,
-
-						keymaps = {
-
-							-- ["sa"] = { query = "@attribute.outer", desc = "Select outer part of a assignment" },
-							-- ["si"] = { query = "@attribute.inner", desc = "Select inner part of a assignment" },
-							--
-							-- ["ta"] = { query = "@attribute.outer", desc = "Select outer part of a attribute" },
-							-- ["ti"] = { query = "@attribute.inner", desc = "Select inner part of a attribute" },
-
-							-- ["ga"] = { query = "@parameter.outer", desc = "Select outer part of a parameter/argument" },
-							-- ["gi"] = { query = "@parameter.inner", desc = "Select inner part of a parameter/argument" },
-
-							["ab"] = { query = "@block.outer", desc = "Select outer part of a block" },
-							["ib"] = { query = "@block.inner", desc = "Select inner part of a block" },
-
-							["al"] = { query = "@loop.outer", desc = "Select outer part of a loop" },
-							["il"] = { query = "@loop.inner", desc = "Select inner part of a loop" },
-
-							["ac"] = {
-								query = "@conditional.outer",
-								desc = "Select outer part of a conditional definition",
-							},
-							["ic"] = {
-								query = "@conditional.inner",
-								desc = "Select inner part of a conditional definition",
-							},
-
-							["af"] = {
-								query = "@function.outer",
-								desc = "Select outer part of a method/function definition",
-							},
-							["if"] = {
-								query = "@function.inner",
-								desc = "Select inner part of a method/function definition",
-							},
-						},
-					},
-				},
+			require("nvim-treesitter-textobjects").setup({
+				select = { lookahead = true },
 			})
 
-			-- enable nvim-ts-context-commentstring plugin for commenting tsx and jsx
-			-- require("ts_context_commentstring").setup({})
+			vim.api.nvim_create_autocmd("FileType", {
+				group = vim.api.nvim_create_augroup("radia_treesitter", { clear = true }),
+				callback = function(args)
+					attach(args.buf, args.match)
+				end,
+			})
 		end,
 	},
 }

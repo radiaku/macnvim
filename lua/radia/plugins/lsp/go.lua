@@ -1,6 +1,6 @@
 return {
 	"ray-x/go.nvim",
-  commit = "6ad0804",
+  commit = "f1bb410",
 	dependencies = {
 		"ray-x/guihua.lua",
 	},
